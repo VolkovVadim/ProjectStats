@@ -7,9 +7,6 @@ import (
 	"ProjectStats/utils"
 )
 
-type ProjectStats struct {
-}
-
 func main() {
 	fmt.Println("Application started")
 
@@ -26,19 +23,15 @@ func main() {
 		dirPath = currentDir
 	}
 
-	fmt.Println("Root path:", dirPath)
+	fmt.Println("Root path      : ", dirPath)
 
-	finder := utils.NewProjectFinder()
-	projectPaths, err := finder.Find(dirPath)
+	collector := utils.NewProjectCollector()
 
+	err := collector.Run(dirPath)
 	if err != nil {
-		fmt.Printf("Error : unable to find projects : %v\n", err)
+		fmt.Printf("Error : unable to collect stats : %v\n", err)
 		os.Exit(2)
 	}
 
-	fmt.Printf("Projects finded : %d\n", len(projectPaths))
-
-	for index, projectPath := range projectPaths {
-		fmt.Printf("Project [%d] : %s\n", index, projectPath)
-	}
+	collector.Show()
 }
