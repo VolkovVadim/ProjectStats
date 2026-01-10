@@ -8,6 +8,13 @@ import (
 	"github.com/pkg/errors"
 )
 
+type FileType uint32
+
+const (
+	File      FileType = 1
+	Directory FileType = 2
+)
+
 type EntryDesc struct {
 	Path  string
 	Entry os.DirEntry
@@ -16,12 +23,14 @@ type EntryDesc struct {
 type ProjectCollector struct {
 	Stats   []ProjectStats
 	Ignored map[string]bool
+	Filters map[FileType][]IFilter
 }
 
 func NewProjectCollector() *ProjectCollector {
 	statsCollector := &ProjectCollector{
 		Stats:   make([]ProjectStats, 0),
 		Ignored: make(map[string]bool),
+		Filters: make(map[FileType][]IFilter),
 	}
 
 	ignoredDirectories := []string{
@@ -32,6 +41,12 @@ func NewProjectCollector() *ProjectCollector {
 	for _, dirName := range ignoredDirectories {
 		statsCollector.Ignored[dirName] = true
 	}
+
+	filesCountFilter := NewFileCountFilter()
+	dirsCountFilter := NewDirCountFilter()
+
+	statsCollector.Filters[File] = append(statsCollector.Filters[File], filesCountFilter)
+	statsCollector.Filters[Directory] = append(statsCollector.Filters[Directory], dirsCountFilter)
 
 	return statsCollector
 }
@@ -99,7 +114,7 @@ func (collector *ProjectCollector) Collect(projectPath string) (ProjectStats, er
 					nextFiles[dirPath] = files
 				}
 
-				if err := collector.CheckEntry(entry, &collected); err != nil {
+				if err := collector.CheckEntry(path, entry, &collected); err != nil {
 					return collected, errors.Wrapf(err, "unable to check entry <%s>", entry.Name())
 				}
 			}
@@ -111,9 +126,9 @@ func (collector *ProjectCollector) Collect(projectPath string) (ProjectStats, er
 	return collected, nil
 }
 
-func (collector *ProjectCollector) CheckEntry(entry os.DirEntry, stats *ProjectStats) error {
+func (collector *ProjectCollector) CheckEntry(path string, entry os.DirEntry, stats *ProjectStats) error {
 	if entry.IsDir() {
-		if err := collector.CheckDir(entry, stats); err != nil {
+		if err := collector.CheckDir(path, entry, stats); err != nil {
 			return errors.Wrapf(err, "unble to check directory : %s", entry.Name())
 		}
 
@@ -121,7 +136,7 @@ func (collector *ProjectCollector) CheckEntry(entry os.DirEntry, stats *ProjectS
 	}
 
 	if entry.Type().IsRegular() {
-		if err := collector.CheckFile(entry, stats); err != nil {
+		if err := collector.CheckFile(path, entry, stats); err != nil {
 			return errors.Wrapf(err, "unble to check file : %s", entry.Name())
 		}
 
@@ -131,14 +146,22 @@ func (collector *ProjectCollector) CheckEntry(entry os.DirEntry, stats *ProjectS
 	return errors.Errorf("unknown file type : %s (%v)", entry.Name(), entry.Type())
 }
 
-func (collector *ProjectCollector) CheckFile(file os.DirEntry, stats *ProjectStats) error {
-	stats.Files += 1
+func (collector *ProjectCollector) CheckFile(path string, file os.DirEntry, stats *ProjectStats) error {
+	for _, filter := range collector.Filters[File] {
+		if err := filter.Process(path, stats); err != nil {
+			return errors.Wrapf(err, "unable to check file <%s>", file.Name())
+		}
+	}
 
 	return nil
 }
 
-func (collector *ProjectCollector) CheckDir(directory os.DirEntry, stats *ProjectStats) error {
-	stats.Dirs += 1
+func (collector *ProjectCollector) CheckDir(path string, directory os.DirEntry, stats *ProjectStats) error {
+	for _, filter := range collector.Filters[Directory] {
+		if err := filter.Process(path, stats); err != nil {
+			return errors.Wrapf(err, "unable to check directory <%s>", directory.Name())
+		}
+	}
 
 	return nil
 }
