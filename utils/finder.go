@@ -29,8 +29,17 @@ func (f ProjectFinder) IsProjectDir(path string) (bool, error) {
 		}
 
 		for _, entry := range entries {
-			if entry.IsDir() && strings.HasPrefix(entry.Name(), ".git") {
-				return true, nil
+			if entry.IsDir() {
+				// Git repository
+				if strings.HasPrefix(entry.Name(), ".git") {
+					return true, nil
+				}
+			} else {
+				// ReadMe file
+				filename := strings.ToLower(entry.Name())
+				if strings.HasPrefix(filename, "readme") {
+					return true, nil
+				}
 			}
 		}
 	}
