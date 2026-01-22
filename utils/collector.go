@@ -43,9 +43,13 @@ func NewProjectCollector() *ProjectCollector {
 	}
 
 	filesCountFilter := NewFileCountFilter()
+	linesCountFilter := NewFileLinesCountFilter()
+
 	dirsCountFilter := NewDirCountFilter()
 
 	statsCollector.Filters[File] = append(statsCollector.Filters[File], filesCountFilter)
+	statsCollector.Filters[File] = append(statsCollector.Filters[File], linesCountFilter)
+
 	statsCollector.Filters[Directory] = append(statsCollector.Filters[Directory], dirsCountFilter)
 
 	return statsCollector
@@ -148,7 +152,8 @@ func (collector *ProjectCollector) CheckEntry(path string, entry os.DirEntry, st
 
 func (collector *ProjectCollector) CheckFile(path string, file os.DirEntry, stats *ProjectStats) error {
 	for _, filter := range collector.Filters[File] {
-		if err := filter.Process(path, stats); err != nil {
+		filename := filepath.Join(path, file.Name())
+		if err := filter.Process(filename, stats); err != nil {
 			return errors.Wrapf(err, "unable to check file <%s>", file.Name())
 		}
 	}
@@ -175,6 +180,7 @@ func (collector *ProjectCollector) Show() {
 		fmt.Printf("    Counters :\n")
 		fmt.Printf("        Files : %d\n", stats.Files)
 		fmt.Printf("        Dirs  : %d\n", stats.Dirs)
+		fmt.Printf("        Lines : %d\n", stats.Lines)
 		fmt.Println()
 	}
 
