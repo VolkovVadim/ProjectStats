@@ -1,9 +1,13 @@
 package utils
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 )
@@ -72,6 +76,10 @@ func (collector *ProjectCollector) Run(root string) error {
 		}
 
 		collector.Stats = append(collector.Stats, stats)
+	}
+
+	if err := collector.Save(); err != nil {
+		fmt.Printf("WARNING : unable to save results : %v\n", err)
 	}
 
 	return nil
@@ -185,4 +193,87 @@ func (collector *ProjectCollector) Show() {
 	}
 
 	fmt.Println()
+}
+
+func (collector *ProjectCollector) Save() error {
+	// Collector directory
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return errors.Wrap(err, "unable to save stats")
+	}
+
+	statsDir := filepath.Join(homeDir, ".prstats")
+
+	_, err = os.Stat(statsDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if err := os.Mkdir(statsDir, 0755); err != nil {
+				return errors.Wrapf(err, "unable to save stats : unable to create <%s>", statsDir)
+			}
+		} else {
+			return errors.Wrapf(err, "unable to save stats : unable to stat directory <%s>", statsDir)
+		}
+	}
+
+	// Directory for current date
+	currentDate := time.Now().Format("02.01.2006")
+	checkpointDirName := fmt.Sprintf("checkpoints_%s", currentDate)
+	checkpointDirPath := filepath.Join(statsDir, checkpointDirName)
+
+	_, err = os.Stat(checkpointDirPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if err := os.Mkdir(checkpointDirPath, 0755); err != nil {
+				return errors.Wrapf(err, "unable to save stats : unable to create <%s>", checkpointDirPath)
+			}
+		} else {
+			return errors.Wrapf(err, "unable to save stats : unable to stat directory <%s>", checkpointDirPath)
+		}
+	}
+
+	// Filename for current check
+	entries, err := os.ReadDir(checkpointDirPath)
+	if err != nil {
+		return errors.Wrapf(err, "unable to save stats : unable to read directory <%s>", checkpointDirPath)
+	}
+
+	baseName, fileExt := "check_", ".json"
+
+	maxNumber := 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			filename := entry.Name()
+			if strings.HasPrefix(filename, baseName) {
+				parts := strings.Split(filename, "_")
+				if len(parts) == 2 {
+					partFilename := parts[1]
+					numStr := partFilename[:len(partFilename)-len(fileExt)]
+					if num, err := strconv.Atoi(numStr); err == nil && num > maxNumber {
+						maxNumber = num
+					}
+				}
+			}
+		}
+	}
+
+	filename := fmt.Sprintf("%s%d%s", baseName, maxNumber+1, fileExt)
+	filePath := filepath.Join(checkpointDirPath, filename)
+
+	// Save stats to file
+	jsonData, err := json.MarshalIndent(collector.Stats, "", "    ")
+	if err != nil {
+		return errors.Wrap(err, "unable to save stats : unable to mmarshal data")
+	}
+
+	err = os.WriteFile(filePath, jsonData, 0644)
+	if err != nil {
+		return errors.Wrapf(err, "unable to save stats : unable to save data to file <%s>", filePath)
+	}
+
+	return nil
+}
+
+func (collector *ProjectCollector) Load() error {
+
+	return nil
 }

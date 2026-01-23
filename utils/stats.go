@@ -5,13 +5,13 @@ import (
 )
 
 type ProjectStats struct {
-	Name string
-	Path string
+	Name string `json:"name"`
+	Path string `json:"path"`
 
 	// Counters
-	Files uint64
-	Dirs  uint64
-	Lines uint64
+	Files uint64 `json:"files"`
+	Dirs  uint64 `json:"dirs"`
+	Lines uint64 `json:"lines"`
 }
 
 func NewProjectStats(path string) ProjectStats {
