@@ -28,13 +28,16 @@ type ProjectCollector struct {
 	Stats   []ProjectStats
 	Ignored map[string]bool
 	Filters map[FileType][]IFilter
+
+	statsDirName string
 }
 
 func NewProjectCollector() *ProjectCollector {
 	statsCollector := &ProjectCollector{
-		Stats:   make([]ProjectStats, 0),
-		Ignored: make(map[string]bool),
-		Filters: make(map[FileType][]IFilter),
+		Stats:        make([]ProjectStats, 0),
+		Ignored:      make(map[string]bool),
+		Filters:      make(map[FileType][]IFilter),
+		statsDirName: ".prstats",
 	}
 
 	ignoredDirectories := []string{
@@ -180,16 +183,66 @@ func (collector *ProjectCollector) CheckDir(path string, directory os.DirEntry, 
 }
 
 func (collector *ProjectCollector) Show() {
+	// Load stats from previous checks
+	loaded, err := collector.Load()
+	if err != nil {
+		fmt.Printf("Error : unable to load previous checks : %v\n", err)
+	}
+
 	fmt.Printf("Projects count : %d\n", len(collector.Stats))
 
 	for projectIndex, stats := range collector.Stats {
+		filesDiff, dirsDiff, linesDiff := 0, 0, 0
+		if loaded != nil {
+			if loadedStats, exists := loaded[stats.Path]; exists {
+				filesDiff = int(stats.Files) - int(loadedStats.Files)
+				dirsDiff = int(stats.Dirs) - int(loadedStats.Dirs)
+				linesDiff = int(stats.Lines) - int(loadedStats.Lines)
+			}
+		}
+
 		fmt.Printf("Project [%d]  : %s\n", projectIndex, stats.Name)
 		fmt.Printf("    Path     : %s\n", stats.Path)
 		fmt.Printf("    Counters :\n")
-		fmt.Printf("        Files : %d\n", stats.Files)
-		fmt.Printf("        Dirs  : %d\n", stats.Dirs)
-		fmt.Printf("        Lines : %d\n", stats.Lines)
-		fmt.Println()
+
+		countersInfo := ""
+
+		countersInfo += fmt.Sprintf("        Files : %d", stats.Files)
+		sign := ""
+
+		if filesDiff != 0 {
+			if filesDiff > 0 {
+				sign = "+"
+			}
+
+			countersInfo += fmt.Sprintf(" ( %s%d )", sign, filesDiff)
+		}
+
+		countersInfo += "\n"
+
+		countersInfo += fmt.Sprintf("        Dirs  : %d", stats.Dirs)
+		if dirsDiff != 0 {
+			if dirsDiff > 0 {
+				sign = "+"
+			}
+
+			countersInfo += fmt.Sprintf(" ( %s%d )", sign, dirsDiff)
+		}
+
+		countersInfo += "\n"
+
+		countersInfo += fmt.Sprintf("        Lines : %d", stats.Lines)
+		if linesDiff != 0 {
+			if linesDiff > 0 {
+				sign = "+"
+			}
+
+			countersInfo += fmt.Sprintf(" ( %s%d )", sign, linesDiff)
+		}
+
+		countersInfo += "\n"
+
+		fmt.Println(countersInfo)
 	}
 
 	fmt.Println()
@@ -202,7 +255,7 @@ func (collector *ProjectCollector) Save() error {
 		return errors.Wrap(err, "unable to save stats")
 	}
 
-	statsDir := filepath.Join(homeDir, ".prstats")
+	statsDir := filepath.Join(homeDir, collector.statsDirName)
 
 	_, err = os.Stat(statsDir)
 	if err != nil {
@@ -273,7 +326,101 @@ func (collector *ProjectCollector) Save() error {
 	return nil
 }
 
-func (collector *ProjectCollector) Load() error {
+func (collector *ProjectCollector) Load() (map[string]ProjectStats, error) {
+	// Collector directory
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return nil, errors.Wrap(err, "unable to load stats")
+	}
 
-	return nil
+	statsDir := filepath.Join(homeDir, collector.statsDirName)
+
+	_, err = os.Stat(statsDir)
+	if err != nil {
+		return nil, errors.Wrapf(err, "unable to load stats : unable to stat directory <%s>", statsDir)
+	}
+
+	// Load stats from previous checks
+	// Directory for current date
+	loadedStats := map[string]ProjectStats{}
+
+	currentDate := time.Now().Format("02.01.2006")
+	checkpointDirName := fmt.Sprintf("checkpoints_%s", currentDate)
+	checkpointDirPath := filepath.Join(statsDir, checkpointDirName)
+
+	_, err = os.Stat(checkpointDirPath)
+	if err != nil {
+		return loadedStats, nil
+	}
+
+	// Check results for current date
+	entries, err := os.ReadDir(checkpointDirPath)
+	if err != nil {
+		return nil, errors.Wrapf(err, "unable to load stats : unable to read directory <%s>", checkpointDirPath)
+	}
+
+	fileExt := "json"
+
+	statsChecks := map[string]int{}
+
+	for _, entry := range entries {
+		// Skip not json files
+		if entry.IsDir() {
+			continue
+		}
+
+		splitted := strings.Split(entry.Name(), ".")
+		if len(splitted) == 0 {
+			continue
+		}
+
+		ext := splitted[len(splitted)-1]
+		if ext != fileExt {
+			continue
+		}
+
+		// Load data from json file
+		filename := entry.Name()
+		checkFilePath := filepath.Join(checkpointDirPath, filename)
+
+		parts := strings.Split(filename, "_")
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("incorrect filename format : %s", checkFilePath)
+		}
+
+		partFilename := parts[1]
+		checkNumberStr := partFilename[:len(partFilename)-len(fileExt)-1]
+		checkNumber, err := strconv.Atoi(checkNumberStr)
+		if err != nil {
+			return nil, fmt.Errorf("incorrect check number format : %s (%s)", checkNumberStr, checkFilePath)
+		}
+
+		data, err := os.ReadFile(checkFilePath)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to read file <%s>", checkFilePath)
+		}
+
+		var stats []ProjectStats
+		err = json.Unmarshal(data, &stats)
+		if err != nil {
+			return nil, errors.Wrapf(err, "unable to unmarshal data from file <%s>", checkFilePath)
+		}
+
+		// Process loaded data
+		for _, projectStats := range stats {
+			currentNumber, exists := statsChecks[projectStats.Path]
+			if !exists {
+				loadedStats[projectStats.Path] = projectStats
+				statsChecks[projectStats.Path] = checkNumber
+				continue
+			}
+
+			if currentNumber > checkNumber {
+				loadedStats[projectStats.Path] = projectStats
+				statsChecks[projectStats.Path] = checkNumber
+			}
+		}
+	}
+
+	return loadedStats, nil
 }
