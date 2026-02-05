@@ -191,61 +191,46 @@ func (collector *ProjectCollector) Show() {
 
 	fmt.Printf("Projects count : %d\n", len(collector.Stats))
 
-	for projectIndex, stats := range collector.Stats {
-		filesDiff, dirsDiff, linesDiff := 0, 0, 0
+	for projectIndex, projectStats := range collector.Stats {
+		loadedCounters := make(map[string]uint64)
 		if loaded != nil {
-			if loadedStats, exists := loaded[stats.Path]; exists {
-				filesDiff = int(stats.Files) - int(loadedStats.Files)
-				dirsDiff = int(stats.Dirs) - int(loadedStats.Dirs)
-				linesDiff = int(stats.Lines) - int(loadedStats.Lines)
+			if loadedStats, exists := loaded[projectStats.Path]; exists {
+				loadedCounters["Files"] = loadedStats.Files
+				loadedCounters["Dirs"] = loadedStats.Dirs
+				loadedCounters["Lines"] = loadedStats.Lines
 			}
 		}
 
-		fmt.Printf("Project [%d]  : %s\n", projectIndex, stats.Name)
-		fmt.Printf("    Path     : %s\n", stats.Path)
+		fmt.Printf("Project [%d]  : %s\n", projectIndex, projectStats.Name)
+		fmt.Printf("    Path     : %s\n", projectStats.Path)
 		fmt.Printf("    Counters :\n")
 
-		countersInfo := ""
-
-		countersInfo += fmt.Sprintf("        Files : %d", stats.Files)
-		sign := ""
-
-		if filesDiff != 0 {
-			if filesDiff > 0 {
-				sign = "+"
-			}
-
-			countersInfo += fmt.Sprintf(" ( %s%d )", sign, filesDiff)
+		projectCounters := map[string]uint64{
+			"Files": projectStats.Files,
+			"Dirs":  projectStats.Dirs,
+			"Lines": projectStats.Lines,
 		}
 
-		countersInfo += "\n"
+		for counterName, counterValue := range projectCounters {
+			info := fmt.Sprintf("\t\t%s\t: %d", counterName, counterValue)
 
-		countersInfo += fmt.Sprintf("        Dirs  : %d", stats.Dirs)
-		if dirsDiff != 0 {
-			if dirsDiff > 0 {
-				sign = "+"
+			if loadedCounter, exists := loadedCounters[counterName]; exists {
+				diff, sign, color := int(counterValue)-int(loadedCounter), "", White
+				if diff != 0 {
+					if diff > 0 {
+						sign = "+"
+						color = Green
+					} else {
+						color = Red
+					}
+
+					info += ColorSprintf(color, " ( %s%d )", sign, diff)
+				}
 			}
 
-			countersInfo += fmt.Sprintf(" ( %s%d )", sign, dirsDiff)
+			fmt.Println(info)
 		}
-
-		countersInfo += "\n"
-
-		countersInfo += fmt.Sprintf("        Lines : %d", stats.Lines)
-		if linesDiff != 0 {
-			if linesDiff > 0 {
-				sign = "+"
-			}
-
-			countersInfo += fmt.Sprintf(" ( %s%d )", sign, linesDiff)
-		}
-
-		countersInfo += "\n"
-
-		fmt.Println(countersInfo)
 	}
-
-	fmt.Println()
 }
 
 func (collector *ProjectCollector) Save() error {
