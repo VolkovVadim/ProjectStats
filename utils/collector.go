@@ -202,8 +202,8 @@ func (collector *ProjectCollector) Show() {
 		}
 
 		fmt.Printf("Project [%d]  : %s\n", projectIndex, projectStats.Name)
-		fmt.Printf("    Path     : %s\n", projectStats.Path)
-		fmt.Printf("    Counters :\n")
+		ColorPrintf(Yellow, "    Path     : %s\n", projectStats.Path)
+		ColorPrintf(Yellow, "    Counters :\n")
 
 		projectCounters := map[string]uint64{
 			"Files": projectStats.Files,
@@ -212,7 +212,7 @@ func (collector *ProjectCollector) Show() {
 		}
 
 		for counterName, counterValue := range projectCounters {
-			info := fmt.Sprintf("\t\t%s\t: %d", counterName, counterValue)
+			info := ColorSprintf(Blue, "\t\t%s\t: %d", counterName, counterValue)
 
 			if loadedCounter, exists := loadedCounters[counterName]; exists {
 				diff, sign, color := int(counterValue)-int(loadedCounter), "", White
